@@ -150,8 +150,6 @@ main/
 | Day 7 | Interactive app |
 
 ## Possible extensions
-
-- **Sensor fusion:** an EKF that combines odometry with an IMU or occasional landmark fixes. The scenario study shows this is the main limit on real accuracy.
 - **Learning-based MPC:** learn the gap between the MPC's model and the true robot (for example with a Gaussian process) and feed it back into the prediction.
 - **Obstacles:** add them as state constraints in the MPC.
 - **Hardware:** run the same controllers on a small robot with real encoders.
