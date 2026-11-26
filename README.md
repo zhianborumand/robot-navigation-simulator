@@ -1,18 +1,16 @@
 # Autonomous Differential-Drive Robot Simulator
 
-**MATLAB simulator of a two-wheeled robot with motor dynamics, wheel encoders, odometry, PI speed control and model predictive control (MPC), inside an interactive mission-control app.**
+A two-wheeled robot in MATLAB, built up one layer at a time. Kinematics first, then motors that lag, then PI speed loops, then wheel encoders that count ticks and get things slightly wrong. Last came a model predictive controller that replaced the PI loops and the navigation law in one go. There's an app at the end so you can watch all of it happen.
 
 ![PI vs MPC race on the slalom course](main/day7/results/app_race_slalom.png)
 
-**Developers:** Zhian Borumand, Rubaiyat Mashrafi
-**Software:** MATLAB R2022b, no toolboxes
-**Status:** Completed. Results below come from `main/day6/runScenarios.m`.
+**Zhian Borumand and Rubaiyat Mashrafi.** MATLAB R2022b, base MATLAB only, no toolboxes. Every number below comes from `main/day6/runScenarios.m`.
 
 ---
 
-## Headline results
+## What we found
 
-Same robot, course, sensors. Only the controller changes.
+Same robot, same course, same sensors. Only the controller changes.
 
 | Square course | Lap time | RMS path error | Max path error |
 |---|---|---|---|
@@ -20,18 +18,20 @@ Same robot, course, sensors. Only the controller changes.
 | PI speed control | 26.50 s | 20.4 mm | 60.7 mm |
 | **MPC** | **24.02 s** | **8.7 mm** | **46.9 mm** |
 
-- **MPC cuts RMS path error by 57% compared with PI and finishes 9% faster on the square.** On all four courses it has the lowest path error: 14 vs 48 mm on the slalom, 11 vs 31 mm in the warehouse, 15 vs 21 mm on the figure 8.
-- **A weaker motor barely affects the MPC.** With the right motor 15% weaker, PI's path error triples (20 → 65 mm), while MPC goes from 8.7 to 10.7 mm.
-- **Better control doesn't fix bad sensing.** When the robot steers from its own wheel odometry, a right wheel worn by only 0.5 mm leaves it **about 1 m from the goal while it believes it has arrived**. This happens with PI and with MPC.
+On the square, the MPC keeps about 57% closer to the path than PI (8.7 mm RMS against 20.4 mm) and finishes 2.5 s sooner. It beat PI on every course we tried: 14 mm against 48 on the slalom, 11 against 31 in the warehouse, 15 against 21 on the figure 8.
+
+Make the right motor 15% weaker and PI gets three times worse, from 20 mm of path error to 65. The MPC barely notices (10.7 mm). The motor lag is inside its prediction model, so it plans around a slow wheel instead of chasing it.
+
+The result that bothered us most has nothing to do with control. Let the robot steer from its own wheel odometry, wear the right wheel down by half a millimetre, and it parks itself about a metre from the goal, sure it has arrived. PI and MPC fail in exactly the same way. A smarter controller can't fix a sensor that's quietly lying to it.
 
 ![controller comparison](main/day6/results/controller_comparison.png)
 ![PI vs MPC on four courses](main/day6/results/course_comparison.png)
 
 ---
 
-## What the simulator models
+## What's in the model
 
-Each time step (20 ms) runs the same chain as a real robot:
+Every 20 ms step runs the same chain a real robot would:
 
 ```
 waypoints → controller → PWM duty → DC motors → true motion
@@ -42,41 +42,38 @@ waypoints → controller → PWM duty → DC motors → true motion
 | Block | Model | File |
 |---|---|---|
 | Kinematics | Differential drive, `v = (vR+vL)/2`, `ω = (vR−vL)/L`, L = 0.20 m | `day6/src/simulateRobot.m` |
-| Motors | First-order lag per wheel, `dv/dt = (D·vmax − v)/τ`, τL = 0.3 s, τR = 0.8 s (deliberately mismatched) | `motorModel.m` |
+| Motors | First-order lag per wheel, `dv/dt = (D·vmax − v)/τ`, τL = 0.3 s, τR = 0.8 s (mismatched on purpose) | `motorModel.m` |
 | Encoders | 360 ticks/rev, 33 mm wheels, quantisation with leftover fractions carried forward, optional tick noise and wheel-radius error | `encoderModel.m` |
-| Odometry | Dead reckoning from ticks; the true and estimated pose are kept separate so localisation error can be measured | `odometryUpdate.m` |
+| Odometry | Dead reckoning from ticks. True and estimated pose are kept apart so the error can be measured | `odometryUpdate.m` |
 | Navigation | Proportional heading controller with waypoint switching | `navController.m` |
-| Speed control | PI per wheel, with conditional-integration anti-windup | `piController.m` |
-| **MPC** | Path-following MPC over pose **and** motor states (below) | `day6/src/mpcController.m` |
+| Speed control | PI per wheel, conditional-integration anti-windup | `piController.m` |
+| **MPC** | Path-following MPC over pose and motor states (below) | `day6/src/mpcController.m` |
 
-### The model predictive controller
+### The MPC
 
-The MPC replaces both the navigation controller and the two PI loops. It chooses the two PWM duties directly.
+It replaces `navController` and both PI loops, and picks the two PWM duties directly. The prediction model carries five states, `[x y θ vL vR]`, so the motor lags are part of what it predicts. That's how it gets ahead of the sluggish right motor (τ = 0.8 s) instead of reacting late.
 
-- **Prediction model:** 5 states `[x y θ vL vR]`, 2 inputs `[DL DR]`. The motor lags are part of the model, so the controller anticipates the slow right motor instead of reacting to it.
-- **Horizon:** N = 15 steps of 0.1 s (1.5 s look-ahead).
-- **Cost:** squared position error to reference points that march along the path, a small heading term, a heavier terminal weight, and penalties on duty size and duty change.
-- **Constraints:** −1 ≤ duty ≤ 1 on every step.
-- **Solver:** the nonlinear model is linearised along the previous optimal plan (linear time-varying MPC). The resulting box-constrained QP is solved with an accelerated projected-gradient method (FISTA), warm-started from the shifted plan. This needs no Optimization Toolbox, and a whole lap takes under a second to simulate.
+- **Horizon:** 15 steps of 0.1 s, so 1.5 s of look-ahead.
+- **Cost:** squared distance to reference points that walk along the path ahead of the robot, a small heading term, a heavier weight on the final step, and penalties on duty size and duty change.
+- **Constraints:** every duty stays between −1 and 1.
+- **Solver:** the nonlinear model is linearised along the previous plan. The box-constrained QP that comes out is solved with an accelerated projected-gradient method (FISTA), warm-started from the shifted plan. No Optimization Toolbox, and a whole lap simulates in under a second.
 
-The result barely depends on the tuning. Changing N (10 to 20), the position weight (20 to 80) or the smoothing weight (0.05 to 1.0) keeps the RMS path error on the square between 8 and 10 mm.
+We expected it to be fussy about tuning. It wasn't, at least here. With N anywhere from 10 to 20, a position weight from 20 to 80, or a smoothing weight from 0.05 to 1.0, RMS path error on the square stays between 8 and 10 mm.
 
 ---
 
-## Interactive app
+## The app
 
 ```matlab
 cd main/day7
 RobotNavigatorApp
 ```
 
-- **RUN** simulates and animates one controller. **RACE** runs PI and MPC on identical conditions side by side.
-- The **orange ghost robot** shows where the robot *thinks* it is (odometry). **Pink dots** show the MPC's predicted path over its horizon.
-- Course presets: square, slalom, warehouse, figure 8.
-- Live settings: right motor τ and strength, encoder resolution, tick noise, wheel wear, MPC horizon, PI gains, encoder speed feedback, steering from odometry.
-- Timeline scrubber, 0.5x to 8x playback, follow and overview camera, live telemetry HUD, PNG snapshots.
+RUN plays one controller. RACE puts PI and MPC on the same course at the same time, which is the fastest way to see the difference. The orange ghost is where the robot believes it is; give it a worn wheel and you can watch the ghost and the real robot drift apart. The pink dots are the MPC's plan for the next 1.5 s.
 
-| Steering from odometry with a worn wheel | Follow camera with the MPC prediction |
+You can change the course (square, slalom, warehouse, figure 8), the right motor's lag and strength, encoder resolution, tick noise, wheel wear, the MPC horizon and the PI gains. There's also a timeline scrubber, playback from 0.5x to 8x, a follow camera and a snapshot button.
+
+| Steering from odometry with a worn wheel | Follow camera with the MPC's plan |
 |---|---|
 | ![odometry drift](main/day7/results/app_odometry_drift.png) | ![follow camera](main/day7/results/app_follow_figure8.png) |
 
@@ -84,7 +81,7 @@ RobotNavigatorApp
 
 ## Full scenario study
 
-`main/day6/runScenarios.m` runs 19 scenarios, changing one thing at a time. It writes `main/day6/results/scenario_results.csv` and the figures above.
+`main/day6/runScenarios.m` runs 19 scenarios, changing one thing at a time, and writes `main/day6/results/scenario_results.csv` plus the figures on this page.
 
 | Scenario | PI path RMS | MPC path RMS | PI time | MPC time |
 |---|---|---|---|---|
@@ -100,11 +97,12 @@ RobotNavigatorApp
 
 ![odometry navigation](main/day6/results/odometry_navigation.png)
 
-**Reading the results honestly**
-- The MPC is faster partly because it doesn't slow down for corners the way the proportional navigation law does (that law scales speed by `cos(heading error)`). It is both faster *and* closer to the path, but the speed gain isn't purely from "better control".
-- "Goal error" is about 100 mm in every completed run because the run stops at the 0.10 m waypoint tolerance. Path error over the whole lap is the meaningful accuracy measure.
-- Encoder quantisation alone costs under 1 mm of odometry error over a lap. Calibration error dominates.
-- This is a simulation. The motor model is first order, the noise model is simple, and nothing has been validated on hardware yet.
+### Caveats
+
+- Some of the MPC's speed is unearned. The proportional navigation law slows for corners (it scales speed by `cos(heading error)`); the MPC doesn't. It really is tighter on the path, but the lap time isn't all down to better control.
+- Goal error sits near 100 mm in every completed run. That's just the 0.10 m waypoint tolerance ending the run, which is why we judge accuracy by path error over the whole lap.
+- Encoder quantisation is close to harmless, under 1 mm of odometry error per lap. Calibration is what hurts.
+- It's a simulation. First-order motors, simple noise, nothing tested on hardware yet.
 
 ---
 
@@ -112,7 +110,7 @@ RobotNavigatorApp
 
 ```matlab
 cd main/day6
-mpc_full_simulation        % one run, edit the settings at the top
+mpc_full_simulation        % one run, settings at the top
 runScenarios               % full study, saves results/*.png and the CSV
 cd tests; runAllTests      % day 6 tests
 cd ../../day7
@@ -131,10 +129,10 @@ main/
     src/                   simulateRobot, mpcController, path functions, plotting
     tests/                 unit and regression tests, runAllTests.m
     results/               figures and scenario_results.csv
-  day7/                    RobotNavigatorApp (interactive app) and screenshots
+  day7/                    RobotNavigatorApp and screenshots
 ```
 
-`day6/src/simulateRobot.m` is the only full simulation loop, built from the shared functions in `main/src`. The day 6 scripts and the day 7 app all call it, so they always run the same model. The tests include regressions against the Day 4 results (open loop 25.80 s), the near-perfect-encoder check (1e7 ticks/rev reproduces the true path to under 1 µm) and the MPC-beats-PI result.
+There's one full simulation loop, `day6/src/simulateRobot.m`, built from the shared functions in `main/src`. The Day 6 scripts and the Day 7 app both call it, so they can't quietly drift apart. The tests check it against the Day 4 open-loop time (25.80 s), confirm that a near-perfect encoder (1e7 ticks/rev) reproduces the true path to under 1 µm, and confirm that MPC still beats PI.
 
 ## Development history
 
@@ -144,15 +142,16 @@ main/
 | Day 2 | First-order motors, PWM, unequal motors |
 | Day 3 | PI speed control. Drift in a 5 s straight-line test fell from 0.782 m to 0.083 m |
 | Day 4 | Four-waypoint course with motors, PI on/off |
-| Day 5 | Encoders integrated with the motor simulation, encoder speed feedback |
+| Day 5 | Encoders driven by the motor simulation, encoder speed feedback |
 | Refactor | Functions in `src/` with unit tests, `full_simulation.m` |
 | Day 6 | Odometry navigation, path-tracking metrics, MPC, PI vs MPC scenario study |
 | Day 7 | Interactive app |
 
-## Possible extensions
-- **Learning-based MPC:** learn the gap between the MPC's model and the true robot (for example with a Gaussian process) and feed it back into the prediction.
-- **Obstacles:** add them as state constraints in the MPC.
-- **Hardware:** run the same controllers on a small robot with real encoders.
+## Where it could go next
+
+- A learned correction to the MPC's model, for example a Gaussian process fitted to the gap between predicted and actual motion.
+- Obstacles as state constraints in the MPC.
+- The same controllers on a small real robot with real encoders.
 
 ## Authors
 - Rubaiyat Mashrafi (https://github.com/rubaiyatmashrafi)
