@@ -1,18 +1,18 @@
 # Autonomous Differential-Drive Robot Simulator
 
-**A MATLAB simulator of a two-wheeled robot with motor dynamics, wheel encoders, odometry, PI speed control and model predictive control (MPC), plus an interactive mission-control app.**
+**MATLAB simulator of a two-wheeled robot with motor dynamics, wheel encoders, odometry, PI speed control and model predictive control (MPC), inside an interactive mission-control app.**
 
 ![PI vs MPC race on the slalom course](main/day7/results/app_race_slalom.png)
 
 **Developers:** Zhian Borumand, Rubaiyat Mashrafi
-**Software:** MATLAB R2022b, base MATLAB only (no toolboxes)
-**Status:** Complete simulator. Results below come from `main/day6/runScenarios.m`.
+**Software:** MATLAB R2022b, no toolboxes
+**Status:** Completed. Results below come from `main/day6/runScenarios.m`.
 
 ---
 
 ## Headline results
 
-Same robot, same course, same sensors. Only the controller changes.
+Same robot, course, sensors. Only the controller changes.
 
 | Square course | Lap time | RMS path error | Max path error |
 |---|---|---|---|
