@@ -41,6 +41,16 @@ function log = simulateRobot(p)
 
     mpcModel.tauLeft = p.tauLeft;
     mpcModel.tauRight = p.tauRight;
+
+        if isfield(p, 'mpcBelief')          % optional: what the MPC BELIEVES (default: the truth)
+        if isfield(p.mpcBelief, 'tauLeft')
+            mpcModel.tauLeft = p.mpcBelief.tauLeft;
+        end
+        if isfield(p.mpcBelief, 'tauRight')
+            mpcModel.tauRight = p.mpcBelief.tauRight;
+        end
+    end
+    
     mpcModel.maxSpeed = maxSpeedNominal;
     mpcModel.wheelBase = W;
     mpcModel.dt = dt;
