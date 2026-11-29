@@ -88,6 +88,9 @@ function RobotNavigatorApp()
     [H.N, H.Nlbl] = addSlider(y0 - 11.4*rowH, 'MPC horizon N (x0.1 s)', 5, 30, 15, '%.0f');
     [H.Kp, H.Kplbl] = addSlider(y0 - 12.4*rowH, 'PI Kp', 0.5, 8, 3, '%.1f');
     [H.Ki, H.Kilbl] = addSlider(y0 - 13.4*rowH, 'PI Ki', 0, 15, 6, '%.1f');
+        sectionLabel(y0 - 14.4*rowH, 'MPC MOTOR MODEL');
+    [H.mpcBeliefL, H.mpcBeliefLlbl] = addSlider(y0 - 15.1*rowH, 'MPC believes left tau (% of true)', 5, 200, 100, '%.0f');
+    [H.mpcBeliefR, H.mpcBeliefRlbl] = addSlider(y0 - 16.1*rowH, 'MPC believes right tau (% of true)', 5, 200, 100, '%.0f');
     uicontrol('Parent', cp, 'Style', 'pushbutton', 'Units', 'normalized', 'Position', [0.05 0.015 0.90 0.05], 'String', 'Restore defaults', 'BackgroundColor', C.button3, 'ForegroundColor', C.text, 'FontSize', 9, 'Callback', @onDefaults);
 
     %% transport buttons
@@ -271,6 +274,8 @@ function RobotNavigatorApp()
         setSlider(H.N, H.Nlbl, 15, '%.0f');
         setSlider(H.Kp, H.Kplbl, 3, '%.1f');
         setSlider(H.Ki, H.Kilbl, 6, '%.1f');
+        setSlider(H.mpcBeliefL, H.mpcBeliefLlbl, 100, '%.0f');
+        setSlider(H.mpcBeliefR, H.mpcBeliefRlbl, 100, '%.0f');
         onCourse();
         setStatus('Defaults restored.', 'ok');
     end
@@ -311,6 +316,8 @@ function RobotNavigatorApp()
         p.mpc.N = round(get(H.N, 'Value'));
         p.Kp = get(H.Kp, 'Value');
         p.Ki = get(H.Ki, 'Value');
+        p.mpcBelief.tauLeft  = p.tauLeft  * get(H.mpcBeliefL, 'Value') / 100;
+        p.mpcBelief.tauRight = p.tauRight * get(H.mpcBeliefR, 'Value') / 100;
     end
 
     function name = controllerName(c)
