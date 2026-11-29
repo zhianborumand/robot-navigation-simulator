@@ -1,6 +1,6 @@
 # Autonomous Differential-Drive Robot Simulator
 
-A two-wheeled robot in MATLAB, built up one layer at a time. Kinematics first, then motors that lag, then PI speed loops, then wheel encoders that count ticks and get things slightly wrong. Last came a model predictive controller that replaced the PI loops and the navigation law in one go. There's an app at the end so you can watch all of it happen.
+One layer at a time, a two-wheeled robot was constructed in MATLAB. Kinematics comes first, followed by lagging motors, PI speed loops, and wheel encoders that count ticks and make little mistakes. Finally, a model predictive controller was introduced, which simultaneously replaced the navigation law and the PI loops. You may see everything happen with the app at the end.
 
 ![PI vs MPC race on the slalom course](main/day7/results/app_race_slalom.png)
 
